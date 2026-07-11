@@ -230,8 +230,8 @@ SELECT EXISTS(
 ) AS taken;
 
 -- name: GetUserByTelegramID :one
-SELECT 
-    u.*, 
+SELECT
+    u.*,
     COALESCE(b.amount, 0)::int AS balance,
     COALESCE((
         SELECT AVG(EXTRACT(EPOCH FROM (h.accepted_at - h.created_at)))
@@ -246,6 +246,24 @@ SELECT
 FROM users u
 LEFT JOIN balances b ON b.user_id = u.id
 WHERE u.telegram_id = $1;
+
+-- name: GetUserByMatrixID :one
+SELECT
+    u.*,
+    COALESCE(b.amount, 0)::int AS balance,
+    COALESCE((
+        SELECT AVG(EXTRACT(EPOCH FROM (h.accepted_at - h.created_at)))
+        FROM (
+            SELECT accepted_at, created_at
+            FROM hugs
+            WHERE receiver_id = u.id AND status = 'completed'
+            ORDER BY created_at DESC
+            LIMIT 30
+        ) h
+    ), -1)::float AS avg_response_time
+FROM users u
+LEFT JOIN balances b ON b.user_id = u.id
+WHERE u.matrix_id = $1;
 
 -- name: UpdateUserPassword :exec
 UPDATE users
@@ -390,3 +408,35 @@ UPDATE users
 SET promoted_until = $2, promotion_message = $3, promotion_bid = $4
 WHERE id = $1
 RETURNING *;
+
+-- name: MarkTelegramBlocked :exec
+UPDATE users SET telegram_blocked_at = now() WHERE id = $1 AND telegram_blocked_at IS NULL;
+
+-- name: ClearTelegramBlocked :exec
+UPDATE users SET telegram_blocked_at = NULL WHERE id = $1 AND telegram_blocked_at IS NOT NULL;
+
+-- name: MarkDailyReminderSent :exec
+UPDATE users SET daily_reminder_sent_at = now() WHERE id = $1;
+
+-- name: GetUserAddress :one
+SELECT telegram_id, matrix_id, matrix_room_id FROM users WHERE id = $1;
+
+-- name: SetMatrixLink :exec
+UPDATE users SET matrix_id = $2, matrix_room_id = $3 WHERE id = $1;
+
+-- name: ClearMatrixLink :exec
+UPDATE users SET matrix_id = NULL, matrix_room_id = NULL WHERE id = $1;
+
+-- name: IsMatrixIDTaken :one
+SELECT EXISTS(SELECT 1 FROM users WHERE matrix_id = $1 AND id <> $2);
+
+-- name: ListDailyReminderCandidates :many
+SELECT u.id, u.telegram_id, u.username, u.display_name, u.gender
+FROM users u
+LEFT JOIN daily_rewards dr ON dr.user_id = u.id
+WHERE u.telegram_id IS NOT NULL
+  AND u.telegram_blocked_at IS NULL
+  AND u.banned_at IS NULL
+  AND (u.daily_reminder_sent_at IS NULL OR u.daily_reminder_sent_at::date < now()::date)
+  AND (dr.last_claimed_at IS NULL OR dr.last_claimed_at::date < now()::date)
+LIMIT $1;

@@ -63,6 +63,9 @@ const AUTH_PATHS = [
   '/auth/logout',
   '/auth/telegram/init',
   '/auth/telegram/poll',
+  '/auth/telegram/widget',
+  '/auth/matrix/init',
+  '/auth/matrix/poll',
 ]
 
 function isAuthRequest(config: InternalAxiosRequestConfig | undefined): boolean {
@@ -151,6 +154,19 @@ export const authApi = {
       '/auth/telegram/poll',
       { poll_token: pollToken },
     ),
+  initMatrixLogin: () =>
+    api.post<{ command: string; bot_user_id: string; poll_token: string }>('/auth/matrix/init'),
+  pollMatrixLogin: (pollToken: string) =>
+    api.post<{ token: string; user: User }>('/auth/matrix/poll', { poll_token: pollToken }),
+  telegramWidgetLogin: (data: {
+    id: number
+    first_name: string
+    last_name?: string
+    username?: string
+    photo_url?: string
+    auth_date: number
+    hash: string
+  }) => api.post<{ token: string; user: User }>('/auth/telegram/widget', data),
 }
 
 // Hugs
@@ -211,6 +227,9 @@ export const usersApi = {
   createTelegramLinkToken: () =>
     api.post<{ token: string; bot_url: string }>('/users/me/telegram/link-token'),
   unlinkTelegram: () => api.delete('/users/me/telegram'),
+  createMatrixLinkToken: () =>
+    api.post<{ token: string; command: string; bot_user_id: string }>('/users/me/matrix/link-token'),
+  unlinkMatrix: () => api.delete<User>('/users/me/matrix'),
   changePassword: (oldPassword: string, newPassword: string) =>
     api.put('/users/me/password', { old_password: oldPassword, new_password: newPassword }),
   blockUser: (userId: string) => api.post(`/users/${userId}/block`),

@@ -39,9 +39,13 @@ import (
 	hugrepo "go-service-template/internal/repository/hug"
 	intimacyrepo "go-service-template/internal/repository/intimacy"
 	noterepo "go-service-template/internal/repository/note"
+	notificationrepo "go-service-template/internal/repository/notification"
 	tokenrepo "go-service-template/internal/repository/token"
 	userrepo "go-service-template/internal/repository/user"
 
+	"go-service-template/internal/notify"
+	notifymatrix "go-service-template/internal/notify/matrix"
+	notifytg "go-service-template/internal/notify/telegram"
 	hugservice "go-service-template/internal/service/hug"
 	noteservice "go-service-template/internal/service/note"
 	userservice "go-service-template/internal/service/user"
@@ -114,36 +118,66 @@ func New(ctx context.Context, cfg *config.Config, l *slog.Logger) (*App, error) 
 	hugService := hugservice.New(hugRepo, balanceRepo, dailyRewardRepo, userRepo, blockRepoInst, intimacyRepoInst, jwtManager, transactor)
 	noteService := noteservice.New(noteRepo, userRepo)
 
-	// Telegram: client, bot, notifier, link store & login store
+	// Telegram infra: raw HTTP client, account-link store, login store.
 	tgClient := telegram.New(a.cfg.Telegram.BotToken)
 	tgLinkStore := telegram.NewLinkStore()
 	tgLoginStore := telegram.NewLoginStore()
-	tgBot := telegram.NewBot(tgClient, tgLinkStore, userRepo, hugService, a.l)
-	tgNotifier := telegram.NewNotifier(tgClient, tgBot, userRepo, a.l)
 
-	// Telegram link store for user service (generating deep-link tokens)
+	// Notification core: provider-agnostic router + semantic notifier. The
+	// Telegram provider sends outbound notifications (Rich Formatting via
+	// sendRichMessage). Matrix is added here when configured (dormant now).
+	notifRefRepo := notificationrepo.New(a.dbPool)
+	// Matrix provider + its account-link store. Both stay dormant until the
+	// MATRIX_* env vars are set (Provider.Enabled()==false).
+	matrixProvider := notifymatrix.New(a.cfg.Matrix.HomeserverURL, a.cfg.Matrix.UserID, a.cfg.Matrix.AccessToken, a.l)
+	matrixLinkStore := notifymatrix.NewLinkStore()
+	matrixLoginStore := notifymatrix.NewLoginStore()
+	tgProvider := notifytg.New(a.cfg.Telegram.BotToken, a.l)
+	notifyProviders := []notify.Provider{
+		tgProvider,
+		matrixProvider,
+	}
+	notifyRouter := notify.NewRouter(notifyProviders, userRepo, notifRefRepo, userRepo, a.l)
+	notifier := notify.NewNotifier(notifyRouter, userRepo, a.l)
+
+	// Inbound Telegram bot (long-polling): commands + button callbacks.
+	tgBot := notifytg.NewBot(tgClient, tgLinkStore, userRepo, hugService, userService, tgProvider, a.l)
+
+	// Inbound Matrix bot (sync loop): auto-joins DMs, consumes link commands.
+	matrixBot := notifymatrix.NewBot(matrixProvider, userRepo, hugService, userService, notifRefRepo, matrixLinkStore, a.l)
+
+	// Link stores for the user service (generating link tokens/commands).
 	userService.SetTelegramLinkStore(tgLinkStore, a.cfg.Telegram.BotUsername)
+	userService.SetMatrixLinkStore(matrixLinkStore, a.cfg.Matrix.UserID)
+	userService.SetMatrixLoginStore(matrixLoginStore, a.cfg.Matrix.UserID)
+	// Bot token used to verify Telegram Login Widget (OAuth) payloads.
+	userService.SetTelegramBotToken(a.cfg.Telegram.BotToken)
 
 	// Telegram login: wire login store + service into bot
 	tgBot.SetLoginStore(tgLoginStore, userService)
+	// Matrix login: wire login store + service into bot
+	matrixBot.SetLoginStore(matrixLoginStore, userService)
 
 	// WebSocket Hub
 	a.hub = ws.NewHub(jwtManager)
 
 	hugService.SetHugCompletedCallback(func(item *models.HugFeedItem, bonusCoins int32, comment *string) {
 		a.hub.Broadcast("hug_completed", hughandler.ToFeedItemDTO(item))
-		tgNotifier.NotifyHugCompleted(context.Background(), item.GiverID, item.ReceiverID, item.HugType, bonusCoins, comment)
+		// Fire-and-forget off the request path: notifier does network I/O
+		// (Telegram/Matrix sends) that must not block the API response.
+		go notifier.NotifyHugCompleted(context.Background(), item.GiverID, item.ReceiverID, item.ID, item.HugType, bonusCoins, comment)
 	})
 	hugService.SetHugSuggestionCallback(func(targetUserID uuid.UUID, item *models.PendingHugInboxItem, comment *string) {
 		a.hub.SendToUser(targetUserID, "hug_suggestion", hughandler.ToPendingInboxItemDTO(item))
-		tgNotifier.NotifyHugSuggestion(context.Background(), targetUserID, item.ID, item.GiverID, item.HugType, comment)
+		go notifier.NotifyHugSuggestion(context.Background(), targetUserID, item.ID, item.GiverID, item.HugType, comment)
 	})
 	hugService.SetHugDeclinedCallback(func(targetUserID uuid.UUID, hugID uuid.UUID, receiverID uuid.UUID) {
 		a.hub.SendToUser(targetUserID, "hug_declined", map[string]string{"hug_id": hugID.String(), "receiver_id": receiverID.String()})
-		go tgNotifier.NotifyHugDeclined(context.Background(), targetUserID, receiverID)
+		go notifier.NotifyHugDeclined(context.Background(), targetUserID, receiverID, hugID)
 	})
 	hugService.SetHugCancelledCallback(func(targetUserID uuid.UUID, hugID uuid.UUID) {
 		a.hub.SendToUser(targetUserID, "hug_cancelled", map[string]string{"hug_id": hugID.String()})
+		go notifier.NotifyHugCancelled(context.Background(), hugID)
 	})
 
 	userService.SetAnnouncementCreatedCallback(func(ann *models.Announcement) {
@@ -163,6 +197,7 @@ func New(ctx context.Context, cfg *config.Config, l *slog.Logger) (*App, error) 
 	// Handlers
 	userHandler := userhandler.New(userService, jwtManager, a.cfg.JWT.CookieSecure)
 	userHandler.SetTelegramLoginStore(tgLoginStore, a.cfg.Telegram.BotUsername)
+	userHandler.SetMatrixLoginStore(matrixLoginStore)
 	hugHandler := hughandler.New(hugService, userService)
 	adminHandler := adminhandler.New(userService)
 
@@ -211,6 +246,9 @@ func New(ctx context.Context, cfg *config.Config, l *slog.Logger) (*App, error) 
 	// Telegram bot (long-polling)
 	go tgBot.Run(jobCtx)
 
+	// Matrix bot (sync loop) — no-op unless Matrix is configured.
+	go matrixBot.Run(jobCtx)
+
 	// Expire stale pending hugs every 5 minutes.
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
@@ -258,6 +296,46 @@ func New(ctx context.Context, cfg *config.Config, l *slog.Logger) (*App, error) 
 			}
 		}
 	}()
+
+	// Daily reward reminder: once per day, at the configured UTC hour, ping
+	// every eligible user (Telegram linked, not blocked/banned, hasn't claimed
+	// or been reminded today). The per-user daily_reminder_sent_at flag dedupes
+	// within the day, so the twice-an-hour tick during the target hour never
+	// double-pings. Only runs when Telegram is configured.
+	if a.cfg.Telegram.BotToken != "" {
+		reminderHour := a.cfg.Notify.DailyReminderHourUTC
+		go func() {
+			ticker := time.NewTicker(30 * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-jobCtx.Done():
+					return
+				case <-ticker.C:
+					if time.Now().UTC().Hour() != reminderHour {
+						continue
+					}
+					for {
+						cands, err := userRepo.ListDailyReminderCandidates(jobCtx, 100)
+						if err != nil {
+							a.l.Error("failed to list daily reminder candidates", "error", err)
+							break
+						}
+						for _, c := range cands {
+							notifier.NotifyDailyReminder(jobCtx, c.ID)
+							if err := userRepo.MarkDailyReminderSent(jobCtx, c.ID); err != nil {
+								a.l.Error("failed to mark daily reminder sent", "user_id", c.ID, "error", err)
+							}
+							time.Sleep(50 * time.Millisecond)
+						}
+						if len(cands) < 100 {
+							break
+						}
+					}
+				}
+			}
+		}()
+	}
 
 	return a, nil
 }
@@ -406,6 +484,18 @@ func (a *App) initEcho() error {
 			},
 			// Telegram login poll: more lenient (polled every 2 seconds)
 			"/api/v1/auth/telegram/poll": {
+				Rate:  rate.Limit(2),
+				Burst: 5,
+				TTL:   5 * time.Minute,
+			},
+			// Matrix login init: 5 per minute per IP
+			"/api/v1/auth/matrix/init": {
+				Rate:  rate.Every(12 * time.Second),
+				Burst: 5,
+				TTL:   1 * time.Minute,
+			},
+			// Matrix login poll: more lenient (polled every 2 seconds)
+			"/api/v1/auth/matrix/poll": {
 				Rate:  rate.Limit(2),
 				Burst: 5,
 				TTL:   5 * time.Minute,

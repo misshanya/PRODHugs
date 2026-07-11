@@ -41,6 +41,10 @@ func toModelUser(u storage.User) *models.User {
 	if u.TelegramID.Valid {
 		telegramID = &u.TelegramID.Int64
 	}
+	var matrixID *string
+	if u.MatrixID.Valid {
+		matrixID = &u.MatrixID.String
+	}
 	var tag *string
 	if u.Tag.Valid {
 		tag = &u.Tag.String
@@ -75,6 +79,7 @@ func toModelUser(u storage.User) *models.User {
 		Tag:                  tag,
 		SpecialTag:           specialTag,
 		TelegramID:           telegramID,
+		MatrixID:             matrixID,
 		BannedAt:             bannedAt,
 		CreatedAt:            createdAt,
 		CaptchaType:          u.CaptchaType,
@@ -107,6 +112,10 @@ func toModelUserFromByID(u storage.GetUserByIDRow) *models.User {
 	var telegramID *int64
 	if u.TelegramID.Valid {
 		telegramID = &u.TelegramID.Int64
+	}
+	var matrixID *string
+	if u.MatrixID.Valid {
+		matrixID = &u.MatrixID.String
 	}
 	var tag *string
 	if u.Tag.Valid {
@@ -147,6 +156,7 @@ func toModelUserFromByID(u storage.GetUserByIDRow) *models.User {
 		Tag:                  tag,
 		SpecialTag:           specialTag,
 		TelegramID:           telegramID,
+		MatrixID:             matrixID,
 		BannedAt:             bannedAt,
 		CreatedAt:            createdAt,
 		CaptchaType:          u.CaptchaType,
@@ -182,6 +192,10 @@ func toModelUserFromByUsername(u storage.GetUserByUsernameRow) *models.User {
 	if u.TelegramID.Valid {
 		telegramID = &u.TelegramID.Int64
 	}
+	var matrixID *string
+	if u.MatrixID.Valid {
+		matrixID = &u.MatrixID.String
+	}
 	var tag *string
 	if u.Tag.Valid {
 		tag = &u.Tag.String
@@ -221,6 +235,86 @@ func toModelUserFromByUsername(u storage.GetUserByUsernameRow) *models.User {
 		Tag:                  tag,
 		SpecialTag:           specialTag,
 		TelegramID:           telegramID,
+		MatrixID:             matrixID,
+		BannedAt:             bannedAt,
+		CreatedAt:            createdAt,
+		CaptchaType:          u.CaptchaType,
+		CaptchaCooldownUntil: captchaCooldownUntil,
+		PromotedUntil:        promotedUntil,
+		PromotionMessage:     promotionMessage,
+		PromotionBid:         u.PromotionBid,
+		VipRemainingSeconds:  u.VipRemainingSeconds,
+		VipCooldownUntil:     vipCooldownUntil,
+		Balance:              u.Balance,
+		AvgResponseTime:      avgResponseTime,
+	}
+}
+
+func toModelUserFromByMatrixID(u storage.GetUserByMatrixIDRow) *models.User {
+	var gender *string
+	if u.Gender.Valid {
+		gender = &u.Gender.String
+	}
+	var bannedAt *time.Time
+	if u.BannedAt.Valid {
+		bannedAt = &u.BannedAt.Time
+	}
+	var createdAt *time.Time
+	if u.CreatedAt.Valid {
+		createdAt = &u.CreatedAt.Time
+	}
+	var displayName *string
+	if u.DisplayName.Valid {
+		displayName = &u.DisplayName.String
+	}
+	var telegramID *int64
+	if u.TelegramID.Valid {
+		telegramID = &u.TelegramID.Int64
+	}
+	var matrixID *string
+	if u.MatrixID.Valid {
+		matrixID = &u.MatrixID.String
+	}
+	var tag *string
+	if u.Tag.Valid {
+		tag = &u.Tag.String
+	}
+	var specialTag *string
+	if u.SpecialTag.Valid {
+		specialTag = &u.SpecialTag.String
+	}
+	var captchaCooldownUntil *time.Time
+	if u.CaptchaCooldownUntil.Valid {
+		captchaCooldownUntil = &u.CaptchaCooldownUntil.Time
+	}
+	var promotedUntil *time.Time
+	if u.PromotedUntil.Valid {
+		promotedUntil = &u.PromotedUntil.Time
+	}
+	var promotionMessage *string
+	if u.PromotionMessage.Valid {
+		promotionMessage = &u.PromotionMessage.String
+	}
+	var vipCooldownUntil *time.Time
+	if u.VipCooldownUntil.Valid {
+		vipCooldownUntil = &u.VipCooldownUntil.Time
+	}
+	var avgResponseTime *float64
+	if u.AvgResponseTime >= 0 {
+		avgResponseTime = &u.AvgResponseTime
+	}
+
+	return &models.User{
+		ID:                   u.ID,
+		Username:             u.Username,
+		Role:                 u.Role,
+		HashedPassword:       u.Password,
+		Gender:               gender,
+		DisplayName:          displayName,
+		Tag:                  tag,
+		SpecialTag:           specialTag,
+		TelegramID:           telegramID,
+		MatrixID:             matrixID,
 		BannedAt:             bannedAt,
 		CreatedAt:            createdAt,
 		CaptchaType:          u.CaptchaType,
@@ -256,6 +350,10 @@ func toModelUserFromByTelegramID(u storage.GetUserByTelegramIDRow) *models.User 
 	if u.TelegramID.Valid {
 		telegramID = &u.TelegramID.Int64
 	}
+	var matrixID *string
+	if u.MatrixID.Valid {
+		matrixID = &u.MatrixID.String
+	}
 	var tag *string
 	if u.Tag.Valid {
 		tag = &u.Tag.String
@@ -295,6 +393,7 @@ func toModelUserFromByTelegramID(u storage.GetUserByTelegramIDRow) *models.User 
 		Tag:                  tag,
 		SpecialTag:           specialTag,
 		TelegramID:           telegramID,
+		MatrixID:             matrixID,
 		BannedAt:             bannedAt,
 		CreatedAt:            createdAt,
 		CaptchaType:          u.CaptchaType,

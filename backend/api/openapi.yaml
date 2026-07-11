@@ -49,6 +49,9 @@ components:
         - COMMENT_TOO_LONG
         - CAPTCHA_FAILED
         - CAPTCHA_REQUIRED
+        - NAME_TOO_LONG
+        - MATRIX_LINKING_UNAVAILABLE
+        - MATRIX_LOGIN_FAILED
 
     Error:
       type: object
@@ -86,6 +89,9 @@ components:
         telegram_id:
           type: integer
           format: int64
+          nullable: true
+        matrix_id:
+          type: string
           nullable: true
         tag:
           type: string
@@ -134,6 +140,39 @@ components:
       properties:
         token: { type: string }
         user : { $ref: '#/components/schemas/User' }
+
+    TelegramWidgetLoginRequest:
+      type: object
+      required:
+        - id
+        - first_name
+        - auth_date
+        - hash
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Telegram user ID
+        first_name:
+          type: string
+          description: User's first name
+        last_name:
+          type: string
+          description: User's last name (optional)
+        username:
+          type: string
+          description: Telegram username (optional)
+        photo_url:
+          type: string
+          description: URL of the user's profile photo (optional)
+        auth_date:
+          type: integer
+          format: int64
+          description: Unix time when the authorization was issued
+        hash:
+          type: string
+          description: HMAC-SHA256 signature of the payload
+      additionalProperties: false
 
     HugType:
       type: string
@@ -1154,6 +1193,118 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /auth/matrix/init:
+    post:
+      summary: Start a Matrix login session
+      operationId: initMatrixLogin
+      description: >
+        Creates a new Matrix login session. Returns the command the user must
+        send to the bot, the bot user id, and a poll token. The client should
+        show the command and poll /auth/matrix/poll.
+      responses:
+        '200':
+          description: Login session created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - command
+                  - bot_user_id
+                  - poll_token
+                properties:
+                  command:
+                    type: string
+                    description: Command the user must send to the Matrix bot
+                  bot_user_id:
+                    type: string
+                    description: Matrix user id of the bot to message
+                  poll_token:
+                    type: string
+                    description: Token for polling the login result
+        '503':
+          description: Matrix bot not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/matrix/poll:
+    post:
+      summary: Poll for Matrix login result
+      operationId: pollMatrixLogin
+      description: >
+        Polls the status of a Matrix login session. Returns 202 while pending,
+        200 with auth response on success, 403 if banned, 404 if expired/not found.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - poll_token
+              properties:
+                poll_token:
+                  type: string
+              additionalProperties: false
+      responses:
+        '200':
+          description: Login successful
+          headers:
+            Set-Cookie:
+              description: Refresh token cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '202':
+          description: Login session still pending
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /auth/telegram/widget:
+    post:
+      summary: Log in via a Telegram Login Widget payload
+      operationId: telegramWidgetLogin
+      description: >
+        Verifies a Telegram Login Widget payload (HMAC signature and freshness)
+        against the bot token and logs the user in, auto-registering if needed.
+        An optional alternative to the bot-based Telegram login flow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelegramWidgetLoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          headers:
+            Set-Cookie:
+              description: Refresh token cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /users/me:
     get:
       summary: Get current user info
@@ -1282,6 +1433,52 @@ paths:
       responses:
         '200':
           description: Telegram unlinked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/me/matrix/link-token:
+    post:
+      summary: Generate a token for Matrix account linking
+      operationId: createMatrixLinkToken
+      security:
+        - BearerAuth: ["user", "admin"]
+      responses:
+        '200':
+          description: Link token created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - token
+                  - command
+                  - bot_user_id
+                properties:
+                  token: { type: string }
+                  command: { type: string }
+                  bot_user_id: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          description: Matrix linking not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/me/matrix:
+    delete:
+      summary: Unlink Matrix account
+      operationId: unlinkMatrix
+      security:
+        - BearerAuth: ["user", "admin"]
+      responses:
+        '200':
+          description: Matrix unlinked
           content:
             application/json:
               schema:

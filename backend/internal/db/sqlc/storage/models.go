@@ -63,6 +63,15 @@ type HugCooldown struct {
 	DeclineCooldownUntil pgtype.Timestamptz
 }
 
+type NotificationRef struct {
+	Kind       string
+	EventID    uuid.UUID
+	Provider   string
+	ChatRef    string
+	MessageRef string
+	CreatedAt  pgtype.Timestamptz
+}
+
 type PairIntimacy struct {
 	UserAID     uuid.UUID
 	UserBID     uuid.UUID
@@ -121,6 +130,10 @@ type User struct {
 	PromotionBid         int32
 	VipRemainingSeconds  int32
 	VipCooldownUntil     pgtype.Timestamptz
+	TelegramBlockedAt    pgtype.Timestamptz
+	DailyReminderSentAt  pgtype.Timestamptz
+	MatrixID             pgtype.Text
+	MatrixRoomID         pgtype.Text
 }
 
 type UserBlock struct {

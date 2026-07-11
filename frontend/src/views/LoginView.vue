@@ -3,6 +3,10 @@ import { ref, computed } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { validateLoginForm, parseBackendError, type FieldError } from '@/lib/validation'
 import { useTelegramLogin } from '@/composables/useTelegramLogin'
+import { useMatrixLogin } from '@/composables/useMatrixLogin'
+import { authApi } from '@/api/client'
+import { setAccessToken } from '@/lib/token'
+import type { TelegramWidgetUser } from '@/lib/telegram'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -16,6 +20,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Send, Loader2 } from 'lucide-vue-next'
+import TelegramLoginWidget from '@/components/TelegramLoginWidget.vue'
+import router from '@/router'
 
 const auth = useAuthStore()
 const {
@@ -25,11 +31,22 @@ const {
   startTelegramLogin,
   cancelTelegramLogin,
 } = useTelegramLogin()
+const {
+  matrixPolling,
+  matrixError,
+  matrixLoading,
+  matrixCommand,
+  matrixBotId,
+  startMatrixLogin,
+  cancelMatrixLogin,
+  copyCommand,
+} = useMatrixLogin()
 const username = ref('')
 const password = ref('')
 const serverError = ref('')
 const fieldErrors = ref<FieldError[]>([])
 const submitted = ref(false)
+const widgetError = ref<string | null>(null)
 
 function errorFor(field: string): string | undefined {
   return fieldErrors.value.find((e) => e.field === field)?.message
@@ -62,6 +79,20 @@ async function handleLogin() {
     }
   }
 }
+
+async function handleWidgetAuth(user: TelegramWidgetUser) {
+  widgetError.value = null
+  try {
+    const res = await authApi.telegramWidgetLogin(user)
+    const { token, user: loggedInUser } = res.data
+    setAccessToken(token)
+    auth.user = loggedInUser
+    localStorage.setItem('user', JSON.stringify(loggedInUser))
+    await router.push('/dashboard')
+  } catch {
+    widgetError.value = 'Не удалось войти через Telegram Widget. Попробуйте снова'
+  }
+}
 </script>
 
 <template>
@@ -80,6 +111,41 @@ async function handleLogin() {
           variant="ghost"
           size="sm"
           @click="cancelTelegramLogin"
+        >
+          Отмена
+        </Button>
+      </div>
+
+      <!-- Matrix polling overlay -->
+      <div
+        v-if="matrixPolling"
+        class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 rounded-lg bg-background/95 backdrop-blur-sm px-6"
+      >
+        <Loader2 class="h-8 w-8 animate-spin text-primary" />
+        <div class="w-full space-y-2 text-center">
+          <p class="text-sm font-medium">Войти через Matrix</p>
+          <p class="text-xs text-muted-foreground">
+            Бот: <span class="font-mono text-foreground">{{ matrixBotId }}</span>
+          </p>
+          <p class="text-xs text-muted-foreground">
+            Отправьте эту команду боту в личном чате в Matrix:
+          </p>
+          <div class="flex items-center gap-2">
+            <code class="flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-sm text-left">{{ matrixCommand }}</code>
+            <Button
+              variant="outline"
+              size="sm"
+              class="shrink-0 rounded-[21px]"
+              @click="copyCommand"
+            >
+              Копировать
+            </Button>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          @click="cancelMatrixLogin"
         >
           Отмена
         </Button>
@@ -132,22 +198,45 @@ async function handleLogin() {
             {{ auth.loading ? 'Вход...' : 'Войти' }}
           </Button>
         </form>
-        <!-- Telegram login section -->
+        <!-- Telegram / Matrix login section -->
         <div class="mt-6 flex flex-col items-center">
           <Separator class="my-2 w-full" />
-          <Button
-            type="button"
-            variant="outline"
-            class="w-full flex items-center justify-center gap-2"
-            :disabled="telegramLoading"
-            @click="startTelegramLogin"
-          >
-            <Send class="w-4 h-4" />
-            {{ telegramLoading ? 'Открывается бот...' : 'Войти через Telegram' }}
-          </Button>
-          <p v-if="telegramError" class="mt-2 text-sm text-destructive text-center">
-            {{ telegramError }}
-          </p>
+          <p class="mb-2 text-xs text-muted-foreground">Войти через мессенджер</p>
+          <div class="w-full flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              class="w-full flex items-center justify-center gap-2"
+              :disabled="telegramLoading"
+              @click="startTelegramLogin"
+            >
+              <Send class="w-4 h-4" />
+              {{ telegramLoading ? 'Открывается бот...' : 'Войти через Telegram' }}
+            </Button>
+            <p v-if="telegramError" class="text-sm text-destructive text-center">
+              {{ telegramError }}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              class="w-full flex items-center justify-center gap-2"
+              :disabled="matrixLoading"
+              @click="startMatrixLogin"
+            >
+              <Send class="w-4 h-4" />
+              {{ matrixLoading ? 'Подготовка...' : 'Войти через Matrix' }}
+            </Button>
+            <p v-if="matrixError" class="text-sm text-destructive text-center">
+              {{ matrixError }}
+            </p>
+          </div>
+          <!-- Telegram Login Widget (only rendered when VITE_TELEGRAM_BOT_USERNAME is set) -->
+          <div class="mt-3 flex flex-col items-center gap-1">
+            <TelegramLoginWidget @auth="handleWidgetAuth" />
+            <p v-if="widgetError" class="mt-1 text-sm text-destructive text-center">
+              {{ widgetError }}
+            </p>
+          </div>
         </div>
       </CardContent>
       <CardFooter class="justify-center">
