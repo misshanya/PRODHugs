@@ -1195,27 +1195,47 @@ func (q *Queries) LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, er
 }
 
 const lockUsersForHug = `-- name: LockUsersForHug :many
-SELECT id FROM users WHERE id IN ($1, $2) ORDER BY id FOR UPDATE
+SELECT id, username, gender, captcha_type, captcha_cooldown_until, hug_slots
+FROM users
+WHERE id IN ($1::uuid, $2::uuid)
+ORDER BY id
+FOR UPDATE
 `
 
 type LockUsersForHugParams struct {
-	ID   uuid.UUID
-	ID_2 uuid.UUID
+	GiverID    uuid.UUID
+	ReceiverID uuid.UUID
 }
 
-func (q *Queries) LockUsersForHug(ctx context.Context, arg LockUsersForHugParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, lockUsersForHug, arg.ID, arg.ID_2)
+type LockUsersForHugRow struct {
+	ID                   uuid.UUID
+	Username             string
+	Gender               pgtype.Text
+	CaptchaType          string
+	CaptchaCooldownUntil pgtype.Timestamptz
+	HugSlots             int32
+}
+
+func (q *Queries) LockUsersForHug(ctx context.Context, arg LockUsersForHugParams) ([]LockUsersForHugRow, error) {
+	rows, err := q.db.Query(ctx, lockUsersForHug, arg.GiverID, arg.ReceiverID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []LockUsersForHugRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i LockUsersForHugRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Gender,
+			&i.CaptchaType,
+			&i.CaptchaCooldownUntil,
+			&i.HugSlots,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go-service-template/internal/db/sqlc/storage"
+	"go-service-template/internal/errorz"
 	"go-service-template/internal/models"
 	"go-service-template/internal/repository"
 
@@ -328,8 +329,31 @@ func (r *repo) ListRecapHugs2026(ctx context.Context, userID uuid.UUID) ([]model
 	return hugs, nil
 }
 
-func (r *repo) LockUsersForHug(ctx context.Context, giverID, receiverID uuid.UUID) error {
+func (r *repo) LockUsersForHug(ctx context.Context, giverID, receiverID uuid.UUID) ([]*models.HugUserLockState, error) {
 	q := repository.Queries(ctx, r.q)
-	_, err := q.LockUsersForHug(ctx, storage.LockUsersForHugParams{ID: giverID, ID_2: receiverID})
-	return err
+	rows, err := q.LockUsersForHug(ctx, storage.LockUsersForHugParams{GiverID: giverID, ReceiverID: receiverID})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 2 {
+		return nil, errorz.ErrUserNotFound
+	}
+	result := make([]*models.HugUserLockState, len(rows))
+	for i, row := range rows {
+		var cooldownUntil *time.Time
+		if row.CaptchaCooldownUntil.Valid {
+			t := row.CaptchaCooldownUntil.Time
+			cooldownUntil = &t
+		}
+		var gender *string
+		if row.Gender.Valid {
+			gender = &row.Gender.String
+		}
+		result[i] = &models.HugUserLockState{
+			ID: row.ID, Username: row.Username, Gender: gender,
+			CaptchaType: row.CaptchaType, CaptchaCooldownUntil: cooldownUntil,
+			HugSlots: row.HugSlots,
+		}
+	}
+	return result, nil
 }

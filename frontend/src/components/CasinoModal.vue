@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { captchaApi } from '@/api/client'
 import { toast } from 'vue-sonner'
+import { isCaptchaCooldownError } from '@/lib/captchaCooldown'
 import { Loader2, Coins } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   'update:open': [value: boolean]
   'success': [token: string]
   'failed': []
+  'cooldown': []
 }>()
 
 const loading = ref(true)
@@ -47,8 +49,12 @@ async function initCasino() {
   try {
     const res = await captchaApi.getCasino()
     captchaId.value = res.data.id
-  } catch {
-    toast.error('Ошибка инициализации казино')
+  } catch (e: unknown) {
+    if (isCaptchaCooldownError(e)) {
+      emit('cooldown')
+    } else {
+      toast.error('Ошибка инициализации казино')
+    }
     emit('update:open', false)
   } finally {
     loading.value = false
@@ -101,6 +107,11 @@ async function spin() {
     
   } catch (e: unknown) {
     spinning.value = false
+    if (isCaptchaCooldownError(e)) {
+      emit('cooldown')
+      emit('update:open', false)
+      return
+    }
     const err = e as { response?: { status?: number } }
     if (err.response?.status === 410) {
       toast.error('Сессия истекла')

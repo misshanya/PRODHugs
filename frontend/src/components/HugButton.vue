@@ -30,6 +30,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import SudokuModal from '@/components/SudokuModal.vue'
 import { useTicker } from '@/composables/useTicker'
+import { isCaptchaCooldownError } from '@/lib/captchaCooldown'
 import CasinoModal from '@/components/CasinoModal.vue'
 
 const props = defineProps<{
@@ -204,6 +205,10 @@ async function suggest(hugType?: string, comment?: string, captchaToken?: string
     emit('hugged')
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string; code?: string } } }
+    if (isCaptchaCooldownError(e)) {
+      await handleCaptchaCooldown()
+      return
+    }
     if (err.response?.data?.code === 'CAPTCHA_REQUIRED') {
       pendingHugType.value = hugType
       cachedComment.value = comment
@@ -230,9 +235,18 @@ function handleCaptchaSuccess(token: string) {
   suggest(pendingHugType.value, cachedComment.value, token)
 }
 
+async function handleCaptchaCooldown() {
+  showSudokuModal.value = false
+  showCasinoModal.value = false
+  showCommentDialog.value = false
+  pendingHugType.value = undefined
+  cachedComment.value = undefined
+  await auth.refreshCaptchaCooldown()
+  toast.error('Обнимашки временно недоступны. Подожди, пока закончится проверка.')
+}
+
 async function handleCaptchaFailed() {
-  // Cooldown is set by backend, we should refresh auth user
-  await auth.fetchMe()
+  await auth.refreshCaptchaCooldown()
 }
 
 function formatTime(seconds: number): string {
@@ -386,6 +400,7 @@ function formatTime(seconds: number): string {
       :target-id="props.userId"
       @success="handleCaptchaSuccess"
       @failed="handleCaptchaFailed"
+      @cooldown="handleCaptchaCooldown"
     />
 
     <CasinoModal
@@ -393,6 +408,7 @@ function formatTime(seconds: number): string {
       v-model:open="showCasinoModal"
       @success="handleCaptchaSuccess"
       @failed="handleCaptchaFailed"
+      @cooldown="handleCaptchaCooldown"
     />
   </div>
 </template>

@@ -105,6 +105,21 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // Refreshes profile state after a captcha response without turning a
+  // temporary network failure into a logout. The regular fetchMe() keeps its
+  // existing auth-failure behaviour for route guards and app startup.
+  async function refreshCaptchaCooldown() {
+    try {
+      const res = await authApi.me()
+      if (!user.value || user.value.id === res.data.id) {
+        user.value = res.data
+        localStorage.setItem('user', JSON.stringify(res.data))
+      }
+    } catch {
+      // The button still has its local state. A later request can retry.
+    }
+  }
+
   async function logout() {
     // Clear the refresh token cookie on the server
     try {
@@ -136,6 +151,7 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     loginWithTelegramMiniApp,
     fetchMe,
+    refreshCaptchaCooldown,
     logout,
   }
 })

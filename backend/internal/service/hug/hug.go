@@ -48,22 +48,6 @@ func (s *service) SuggestHug(ctx context.Context, giverID, receiverID uuid.UUID,
 		return nil, nil, err
 	}
 
-	giver, err := s.userRepo.GetByID(ctx, giverID)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if giver.CaptchaType != "none" {
-		if captchaToken == nil || *captchaToken == "" {
-			return nil, nil, errorz.ErrCaptchaRequired
-		}
-
-		tokenUserID, err := s.jwtManager.ParseCaptchaToken(*captchaToken)
-		if err != nil || tokenUserID != giverID {
-			return nil, nil, errorz.ErrCaptchaFailed
-		}
-	}
-
 	// Check intimacy-gated hug type
 	if hugType != models.HugTypeStandard {
 		intimacy, err := s.intimacyRepo.GetPairIntimacy(ctx, giverID, receiverID)
@@ -80,24 +64,47 @@ func (s *service) SuggestHug(ctx context.Context, giverID, receiverID uuid.UUID,
 	}
 
 	var h *models.Hug
+	var lockedGiver *models.HugUserLockState
 
 	// Wrap all checks + insert in a transaction to prevent TOCTOU races
 	// (e.g., two concurrent requests both passing the pending check before either inserts).
 	err = s.tx.RunInTx(ctx, func(txCtx context.Context) error {
 		// Combined eligibility check — count + 2 EXISTS in a single DB round-trip.
-		if err := s.hugRepo.LockUsersForHug(txCtx, giverID, receiverID); err != nil {
+		lockedUsers, err := s.hugRepo.LockUsersForHug(txCtx, giverID, receiverID)
+		if err != nil {
 			return err
 		}
+		for _, user := range lockedUsers {
+			if user.ID == giverID {
+				lockedGiver = user
+				break
+			}
+		}
+		if lockedGiver == nil {
+			return errorz.ErrUserNotFound
+		}
+
+		if until := lockedGiver.CaptchaCooldownUntil; until != nil && until.After(time.Now()) {
+			return errorz.ErrCaptchaCooldown
+		}
+		if lockedGiver.CaptchaType != "none" {
+			if captchaToken == nil || *captchaToken == "" {
+				return errorz.ErrCaptchaRequired
+			}
+
+			tokenUserID, err := s.jwtManager.ParseCaptchaToken(*captchaToken)
+			if err != nil || tokenUserID != giverID {
+				return errorz.ErrCaptchaFailed
+			}
+		}
+
 		outgoingCount, pairPending, reversePending, err := s.hugRepo.CheckSuggestEligibility(txCtx, giverID, receiverID)
 		if err != nil {
 			return err
 		}
 
 		// Check slot capacity
-		slots, err := s.userRepo.GetUserSlots(txCtx, giverID)
-		if err != nil {
-			return err
-		}
+		slots := lockedGiver.HugSlots
 		if outgoingCount >= slots {
 			return errorz.ErrAlreadyHasPendingHug
 		}
@@ -150,14 +157,9 @@ func (s *service) SuggestHug(ctx context.Context, giverID, receiverID uuid.UUID,
 	// Fire WebSocket notification asynchronously to avoid blocking the HTTP response.
 	if s.onHugSuggestion != nil {
 		hugCopy := *h
+		giverUsername := lockedGiver.Username
+		giverGender := lockedGiver.Gender
 		go func() {
-			giver, _ := s.userRepo.GetByID(context.WithoutCancel(ctx), giverID)
-			giverUsername := ""
-			var giverGender *string
-			if giver != nil {
-				giverUsername = giver.Username
-				giverGender = giver.Gender
-			}
 			s.onHugSuggestion(receiverID, &models.PendingHugInboxItem{
 				ID:            hugCopy.ID,
 				GiverID:       hugCopy.GiverID,
