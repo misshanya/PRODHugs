@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { captchaApi } from '@/api/client'
 import { toast } from 'vue-sonner'
+import { isCaptchaCooldownError } from '@/lib/captchaCooldown'
 import { Loader2 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   'update:open': [value: boolean]
   'success': [token: string]
   'failed': []
+  'cooldown': []
 }>()
 
 const loading = ref(true)
@@ -129,6 +131,11 @@ async function verifyCell(r: number, c: number, val: number) {
       }
     }
   } catch (e: unknown) {
+    if (isCaptchaCooldownError(e)) {
+      emit('cooldown')
+      emit('update:open', false)
+      return
+    }
     const err = e as { response?: { status?: number } }
     if (err.response?.status === 410) {
       toast.error('Время истекло или судоку уже завершено')

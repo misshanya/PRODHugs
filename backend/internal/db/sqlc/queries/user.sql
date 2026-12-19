@@ -427,4 +427,8 @@ RETURNING *;
 SELECT * FROM users WHERE id = $1 FOR UPDATE;
 
 -- name: LockUsersForHug :many
-SELECT id FROM users WHERE id IN ($1, $2) ORDER BY id FOR UPDATE;
+SELECT id, username, gender, captcha_type, captcha_cooldown_until, hug_slots
+FROM users
+WHERE id IN (@giver_id::uuid, @receiver_id::uuid)
+ORDER BY id
+FOR UPDATE;

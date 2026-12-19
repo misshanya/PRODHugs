@@ -74,7 +74,10 @@ func (h *UserHandler) GetCasinoCaptcha(ctx context.Context, req v1.GetCasinoCapt
 		return v1.GetCasinoCaptcha429JSONResponse{TooManyRequestsJSONResponse: v1.TooManyRequestsJSONResponse{Code: v1.COOLDOWNACTIVE, Message: "Captcha cooldown active"}}, nil
 	}
 	if err == errorz.ErrCaptchaForbidden {
-		return v1.GetCasinoCaptcha403JSONResponse{}, nil
+		return v1.GetCasinoCaptcha403JSONResponse{ForbiddenJSONResponse: v1.ForbiddenJSONResponse{
+			Code:    v1.CAPTCHAFAILED,
+			Message: "Captcha verification failed",
+		}}, nil
 	}
 	if err != nil {
 		return nil, err

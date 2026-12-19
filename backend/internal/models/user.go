@@ -45,6 +45,18 @@ type User struct {
 	Balance              int32
 }
 
+// HugUserLockState contains the user fields needed while sending a hug. It is
+// returned by the row-locking query so eligibility checks use the same snapshot
+// that was protected from concurrent updates.
+type HugUserLockState struct {
+	ID                   uuid.UUID
+	Username             string
+	Gender               *string
+	CaptchaType          string
+	CaptchaCooldownUntil *time.Time
+	HugSlots             int32
+}
+
 type AdminUser struct {
 	ID                   uuid.UUID
 	Username             string
