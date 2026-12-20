@@ -63,6 +63,7 @@ func Register(addr string, pool *pgxpool.Pool) *http.Server {
 
 	// WebSocket metrics
 	reg.MustRegister(wsUniqueUserCount, connections, aboveWS, observations)
+	reg.MustRegister(hugActionsTotal, captchaEventsTotal)
 
 	// DB pool metrics (using GaugeFuncs that read live stats from pgxpool)
 	if pool != nil {
