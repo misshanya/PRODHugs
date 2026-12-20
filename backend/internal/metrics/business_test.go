@@ -14,6 +14,7 @@ func TestBusinessMetricsUseLowCardinalityLabels(t *testing.T) {
 	ObserveHugAction("suggest", nil)
 	ObserveHugAction("suggest", errorz.ErrPendingHugExists)
 	ObserveCaptchaEvent("sudoku", "verify", "incorrect", nil)
+	ObserveCaptchaEvent("casino", "challenge", "", errorz.ErrCaptchaCooldown)
 
 	srv := Register("", nil)
 	rec := httptest.NewRecorder()
@@ -23,6 +24,7 @@ func TestBusinessMetricsUseLowCardinalityLabels(t *testing.T) {
 		`prodhugs_hug_actions_total{action="suggest",reason="none",result="success"} 1`,
 		`prodhugs_hug_actions_total{action="suggest",reason="pending_pair",result="rejected"} 1`,
 		`prodhugs_captcha_events_total{event="verify",reason="none",result="incorrect",type="sudoku"} 1`,
+		`prodhugs_captcha_events_total{event="challenge",reason="captcha_cooldown",result="rejected",type="casino"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing metric %q", want)

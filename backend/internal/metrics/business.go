@@ -31,9 +31,9 @@ func ObserveHugAction(action string, err error) {
 // challenge, verify, complete, or spin. Callers must pass a stable captcha
 // type such as sudoku or casino.
 func ObserveCaptchaEvent(captchaType, event, result string, err error) {
-	_, reason := classifyError(err)
+	classifiedResult, reason := classifyError(err)
 	if result == "" {
-		result = "success"
+		result = classifiedResult
 	}
 	captchaEventsTotal.WithLabelValues(captchaType, event, result, reason).Inc()
 }
@@ -43,6 +43,14 @@ func classifyError(err error) (result, reason string) {
 		return "success", "none"
 	}
 	switch {
+	case errors.Is(err, errorz.ErrCaptchaCooldown):
+		return "rejected", "captcha_cooldown"
+	case errors.Is(err, errorz.ErrCaptchaForbidden):
+		return "rejected", "captcha_forbidden"
+	case errors.Is(err, errorz.ErrCaptchaNotFound):
+		return "rejected", "captcha_not_found"
+	case errors.Is(err, errorz.ErrCaptchaGone):
+		return "rejected", "captcha_gone"
 	case errors.Is(err, errorz.ErrCaptchaRequired):
 		return "rejected", "captcha_required"
 	case errors.Is(err, errorz.ErrCaptchaFailed):
