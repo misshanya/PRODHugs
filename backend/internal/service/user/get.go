@@ -41,7 +41,7 @@ func (s *service) Login(ctx context.Context, username string, password string) (
 		return nil, "", "", fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 
-	if err := s.refreshTokenRepo.SaveRefreshToken(ctx, jti, u.ID, expUnix, session); err != nil {
+	if err := s.SaveRefreshToken(ctx, jti, u.ID, expUnix, session); err != nil {
 		return nil, "", "", fmt.Errorf("failed to persist refresh token: %w", err)
 	}
 
