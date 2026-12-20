@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go-service-template/internal/errorz"
+	"go-service-template/internal/metrics"
 	"go-service-template/internal/models"
 
 	"github.com/jackc/pgx/v5"
@@ -187,6 +188,7 @@ func (s *service) BuyHugSlot(ctx context.Context, userID uuid.UUID) (*models.Slo
 	var (
 		slotInfo   *models.SlotInfo
 		newBalance int32
+		cost       int32
 	)
 
 	err := s.tx.RunInTx(ctx, func(txCtx context.Context) error {
@@ -203,7 +205,7 @@ func (s *service) BuyHugSlot(ctx context.Context, userID uuid.UUID) (*models.Slo
 		}
 
 		// Calculate cost for the next slot
-		cost := models.SlotCost(currentSlots + 1)
+		cost = models.SlotCost(currentSlots + 1)
 
 		// Deduct balance
 		bal, err := s.balanceRepo.DeductBalance(txCtx, userID, cost)
@@ -246,6 +248,7 @@ func (s *service) BuyHugSlot(ctx context.Context, userID uuid.UUID) (*models.Slo
 		return nil, 0, err
 	}
 
+	metrics.ObservePurchase("slot", cost)
 	return slotInfo, newBalance, nil
 }
 

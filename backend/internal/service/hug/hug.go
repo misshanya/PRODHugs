@@ -553,5 +553,6 @@ func (s *service) UpgradeCooldown(ctx context.Context, payerID, otherUserID uuid
 		return nil, err
 	}
 
+	metrics.ObservePurchase("cooldown", upgradeCost)
 	return reduced, nil
 }

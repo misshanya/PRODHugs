@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go-service-template/internal/errorz"
+	"go-service-template/internal/metrics"
 	"go-service-template/internal/models"
 	"go-service-template/pkg/crypto"
 
@@ -40,6 +41,7 @@ func (s *service) UpdateSettings(ctx context.Context, id uuid.UUID, gender *stri
 			if err != nil {
 				return nil, err
 			}
+			metrics.ObservePurchase("tag", tagChangeCost)
 			return result, nil
 		}
 	}
@@ -118,7 +120,11 @@ func (s *service) ChangePassword(ctx context.Context, id uuid.UUID, oldPassword,
 }
 
 func (s *service) SaveRefreshToken(ctx context.Context, jti string, userID uuid.UUID, expiresAtUnix int64, session models.AccountSession) error {
-	return s.refreshTokenRepo.SaveRefreshToken(ctx, jti, userID, expiresAtUnix, session)
+	if err := s.refreshTokenRepo.SaveRefreshToken(ctx, jti, userID, expiresAtUnix, session); err != nil {
+		return err
+	}
+	metrics.ObserveLogin(session.LoginMethod)
+	return nil
 }
 
 func (s *service) ListSessions(ctx context.Context, id uuid.UUID) ([]models.AccountSession, error) {
@@ -151,6 +157,7 @@ func (s *service) RotateRefreshToken(ctx context.Context, oldJTI, newJTI string,
 
 func (s *service) PromoteUser(ctx context.Context, id uuid.UUID, bid int32, message *string) (*models.User, error) {
 	var result *models.User
+	var cost int32
 	err := s.tx.RunInTx(ctx, func(txCtx context.Context) error {
 		u, err := s.repo.LockForUpdate(txCtx, id)
 		if err != nil {
@@ -164,34 +171,24 @@ func (s *service) PromoteUser(ctx context.Context, id uuid.UUID, bid int32, mess
 
 		if isAlreadyPromoted {
 			// If already in top, pay the difference and keep the same timer
-			cost := bid - u.PromotionBid
+			cost = bid - u.PromotionBid
 			if cost < 0 {
 				cost = 0 // Allow updating message without paying more, but don't refund
 			}
 			promotedUntil = *u.PromotedUntil
-
-			if cost > 0 {
-				bal, err := s.balanceRepo.DeductBalance(txCtx, id, cost)
-				if err != nil {
-					return err
-				}
-				if bal == nil {
-					return errorz.ErrInsufficientBalance
-				}
-			}
 		} else {
 			// First time or expired, pay full price and get 24h
-			cost := bid
+			cost = bid
 			promotedUntil = farFuture
+		}
 
-			if cost > 0 {
-				bal, err := s.balanceRepo.DeductBalance(txCtx, id, cost)
-				if err != nil {
-					return err
-				}
-				if bal == nil {
-					return errorz.ErrInsufficientBalance
-				}
+		if cost > 0 {
+			bal, err := s.balanceRepo.DeductBalance(txCtx, id, cost)
+			if err != nil {
+				return err
+			}
+			if bal == nil {
+				return errorz.ErrInsufficientBalance
 			}
 		}
 
@@ -202,6 +199,7 @@ func (s *service) PromoteUser(ctx context.Context, id uuid.UUID, bid int32, mess
 	if err != nil {
 		return nil, err
 	}
+	metrics.ObservePurchase("vip", cost)
 	if s.onPromotionUpdated != nil {
 		s.onPromotionUpdated()
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go-service-template/internal/logging"
+	"go-service-template/internal/metrics"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -55,6 +56,21 @@ func (a *App) runWorker(ctx context.Context, bot func(context.Context), jobs []p
 			defer a.workerStatus.setTelegramPolling(false)
 		}
 		bot(run)
+	})
+	// Analytics failures must not affect polling, readiness or scheduled jobs.
+	wg.Go(func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for {
+			if err := metrics.RefreshProduct(run, a.dbPool); err != nil && run.Err() == nil {
+				logger.Warn("product snapshot failed", "error_kind", logging.ErrorKind(err))
+			}
+			select {
+			case <-run.Done():
+				return
+			case <-ticker.C:
+			}
+		}
 	})
 	for _, job := range jobs {
 		wg.Go(func() {
