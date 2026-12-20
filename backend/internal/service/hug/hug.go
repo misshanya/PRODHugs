@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go-service-template/internal/errorz"
+	"go-service-template/internal/metrics"
 	"go-service-template/internal/models"
 
 	"github.com/google/uuid"
@@ -21,6 +22,12 @@ const (
 // SuggestHug creates a pending hug suggestion (replaces old SendHug).
 // Returns the created hug and the receiver's user data (for the response).
 func (s *service) SuggestHug(ctx context.Context, giverID, receiverID uuid.UUID, hugType string, comment *string, captchaToken *string) (*models.Hug, *models.User, error) {
+	hug, receiver, err := s.suggestHug(ctx, giverID, receiverID, hugType, comment, captchaToken)
+	metrics.ObserveHugAction("suggest", err)
+	return hug, receiver, err
+}
+
+func (s *service) suggestHug(ctx context.Context, giverID, receiverID uuid.UUID, hugType string, comment *string, captchaToken *string) (*models.Hug, *models.User, error) {
 	if giverID == receiverID {
 		return nil, nil, errorz.ErrCannotHugSelf
 	}
@@ -178,6 +185,12 @@ func (s *service) SuggestHug(ctx context.Context, giverID, receiverID uuid.UUID,
 
 // AcceptHug accepts a pending hug suggestion.
 func (s *service) AcceptHug(ctx context.Context, hugID, receiverID uuid.UUID) (*models.Hug, error) {
+	hug, err := s.acceptHug(ctx, hugID, receiverID)
+	metrics.ObserveHugAction("accept", err)
+	return hug, err
+}
+
+func (s *service) acceptHug(ctx context.Context, hugID, receiverID uuid.UUID) (*models.Hug, error) {
 	var acceptedHug *models.Hug
 	var earnedBonusCoins int32
 
@@ -399,6 +412,12 @@ func (s *service) computeAndUpdateStreak(ctx context.Context, giverID, receiverI
 
 // DeclineHug declines a pending hug suggestion.
 func (s *service) DeclineHug(ctx context.Context, hugID, receiverID uuid.UUID) error {
+	err := s.declineHug(ctx, hugID, receiverID)
+	metrics.ObserveHugAction("decline", err)
+	return err
+}
+
+func (s *service) declineHug(ctx context.Context, hugID, receiverID uuid.UUID) error {
 	var h *models.Hug
 
 	// Wrap decline + cooldown set in a transaction so the cooldown is always applied
@@ -442,6 +461,12 @@ func (s *service) DeclineHug(ctx context.Context, hugID, receiverID uuid.UUID) e
 
 // CancelHug cancels the giver's own outgoing pending hug.
 func (s *service) CancelHug(ctx context.Context, hugID, giverID uuid.UUID) error {
+	err := s.cancelHug(ctx, hugID, giverID)
+	metrics.ObserveHugAction("cancel", err)
+	return err
+}
+
+func (s *service) cancelHug(ctx context.Context, hugID, giverID uuid.UUID) error {
 	h, err := s.hugRepo.CancelHug(ctx, hugID, giverID)
 	if err != nil {
 		return err

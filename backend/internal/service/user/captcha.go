@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go-service-template/internal/errorz"
+	"go-service-template/internal/metrics"
 	"go-service-template/internal/service/sudoku"
 
 	"github.com/google/uuid"
@@ -20,6 +21,12 @@ type CaptchaResult struct {
 }
 
 func (s *service) GenerateSudokuCaptcha(ctx context.Context, userID uuid.UUID) (uuid.UUID, [][]int, error) {
+	id, puzzle, err := s.generateSudokuCaptcha(ctx, userID)
+	metrics.ObserveCaptchaEvent("sudoku", "challenge", "", err)
+	return id, puzzle, err
+}
+
+func (s *service) generateSudokuCaptcha(ctx context.Context, userID uuid.UUID) (uuid.UUID, [][]int, error) {
 	puzzle, solution := sudoku.Generate()
 
 	puzzleJSON, _ := json.Marshal(puzzle)
@@ -44,6 +51,20 @@ func (s *service) GenerateSudokuCaptcha(ctx context.Context, userID uuid.UUID) (
 }
 
 func (s *service) VerifySudokuCell(ctx context.Context, captchaID uuid.UUID, userID uuid.UUID, row, col, value int) (*CaptchaResult, error) {
+	result, err := s.verifySudokuCell(ctx, captchaID, userID, row, col, value)
+	if err != nil {
+		metrics.ObserveCaptchaEvent("sudoku", "verify", "", err)
+	} else if result.Failed {
+		metrics.ObserveCaptchaEvent("sudoku", "verify", "penalty", nil)
+	} else if result.Correct {
+		metrics.ObserveCaptchaEvent("sudoku", "verify", "success", nil)
+	} else {
+		metrics.ObserveCaptchaEvent("sudoku", "verify", "incorrect", nil)
+	}
+	return result, err
+}
+
+func (s *service) verifySudokuCell(ctx context.Context, captchaID uuid.UUID, userID uuid.UUID, row, col, value int) (*CaptchaResult, error) {
 	captcha, err := s.repo.GetSudokuCaptcha(ctx, captchaID)
 	if err != nil {
 		return nil, errorz.ErrCaptchaNotFound
@@ -93,6 +114,12 @@ func (s *service) VerifySudokuCell(ctx context.Context, captchaID uuid.UUID, use
 }
 
 func (s *service) CompleteSudoku(ctx context.Context, captchaID uuid.UUID, userID uuid.UUID) (string, error) {
+	token, err := s.completeSudoku(ctx, captchaID, userID)
+	metrics.ObserveCaptchaEvent("sudoku", "complete", "", err)
+	return token, err
+}
+
+func (s *service) completeSudoku(ctx context.Context, captchaID uuid.UUID, userID uuid.UUID) (string, error) {
 	u, err := s.repo.GetByID(ctx, userID)
 	if err != nil {
 		return "", err
@@ -127,6 +154,12 @@ func (s *service) CompleteSudoku(ctx context.Context, captchaID uuid.UUID, userI
 }
 
 func (s *service) GenerateCasinoCaptcha(ctx context.Context, userID uuid.UUID) (uuid.UUID, time.Time, error) {
+	id, expires, err := s.generateCasinoCaptcha(ctx, userID)
+	metrics.ObserveCaptchaEvent("casino", "challenge", "", err)
+	return id, expires, err
+}
+
+func (s *service) generateCasinoCaptcha(ctx context.Context, userID uuid.UUID) (uuid.UUID, time.Time, error) {
 	var id uuid.UUID
 	var expires time.Time
 	err := s.withCasino(ctx, userID, func(tx context.Context) error {
@@ -164,6 +197,18 @@ type CasinoSpinResult struct {
 }
 
 func (s *service) SpinCasino(ctx context.Context, captchaID uuid.UUID, userID uuid.UUID) (*CasinoSpinResult, error) {
+	result, err := s.spinCasino(ctx, captchaID, userID)
+	if err != nil {
+		metrics.ObserveCaptchaEvent("casino", "spin", "", err)
+	} else if result.Win {
+		metrics.ObserveCaptchaEvent("casino", "spin", "win", nil)
+	} else {
+		metrics.ObserveCaptchaEvent("casino", "spin", "loss", nil)
+	}
+	return result, err
+}
+
+func (s *service) spinCasino(ctx context.Context, captchaID uuid.UUID, userID uuid.UUID) (*CasinoSpinResult, error) {
 	var result *CasinoSpinResult
 	err := s.withCasino(ctx, userID, func(tx context.Context) error {
 		var err error
