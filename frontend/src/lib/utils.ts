@@ -31,6 +31,8 @@ export function hugVerb(gender?: string | null): string {
 export function hugFeedPhrase(gender?: string | null, hugType?: string): string {
   const verb = hugVerb(gender)
   switch (hugType) {
+    case 'new_year':
+      return `по-новогоднему ${verb}`
     case 'bear':
       return `${verb} по-медвежьи`
     case 'warm':
@@ -58,6 +60,8 @@ export function suggestVerb(gender?: string | null): string {
  */
 export function hugSuggestionPhrase(hugType?: string): string {
   switch (hugType) {
+    case 'new_year':
+      return 'хочет обнять тебя по-новогоднему 🎄'
     case 'bear':
       return 'хочет обнять тебя по-медвежьи'
     case 'warm':
@@ -79,6 +83,8 @@ export function hugSuggestionPhrase(hugType?: string): string {
  */
 export function hugCompletedToast(username: string, hugType?: string): string {
   switch (hugType) {
+    case 'new_year':
+      return `Новогодние обнимашки с ${username} приняты! 🎄`
     case 'bear':
       return `Медвежьи обнимашки с ${username} приняты!`
     case 'warm':
@@ -97,6 +103,8 @@ export function hugCompletedToast(username: string, hugType?: string): string {
 /** Map hug type to a Russian label. */
 export function hugTypeLabel(hugType: string): string {
   switch (hugType) {
+    case 'new_year':
+      return 'Новогодние'
     case 'bear':
       return 'Медвежьи'
     case 'group':

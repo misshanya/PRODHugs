@@ -298,6 +298,7 @@ func (h *HugHandler) GetOutgoingHugs(ctx context.Context, req v1.GetOutgoingHugs
 	}
 
 	slots := v1.HugSlotInfo{
+		BonusUntil: slotInfo.BonusUntil,
 		TotalSlots: int(slotInfo.TotalSlots),
 		UsedSlots:  int(slotInfo.UsedSlots),
 	}

@@ -59,7 +59,11 @@ func (n *Notifier) NotifyHugSuggestion(ctx context.Context, receiverID uuid.UUID
 }
 
 func invitationText(name, hugType string, comment *string) string {
-	text := fmt.Sprintf("🤗 <b>%s</b> %s!", html.EscapeString(name), hugTypeSuggestionPhrase(hugType))
+	icon := "🤗"
+	if hugType == models.HugTypeNewYear {
+		icon = "🎄"
+	}
+	text := fmt.Sprintf("%s <b>%s</b> %s!", icon, html.EscapeString(name), hugTypeSuggestionPhrase(hugType))
 	if comment != nil && *comment != "" {
 		text += fmt.Sprintf("\n\n💬 <i>%s</i>", html.EscapeString(*comment))
 	}
@@ -187,6 +191,8 @@ func displayName(u *models.User) string {
 // hugTypeSuggestionPhrase returns the full "хочет ... обнять" phrase for hug suggestions.
 func hugTypeSuggestionPhrase(hugType string) string {
 	switch hugType {
+	case models.HugTypeNewYear:
+		return "хочет обнять тебя по-новогоднему"
 	case "bear":
 		return "хочет обнять тебя по-медвежьи"
 	case "group":
@@ -204,6 +210,8 @@ func hugTypeSuggestionPhrase(hugType string) string {
 // e.g. "принял(а) медвежьи обнимашки"
 func hugTypeCompletedNoun(hugType string) string {
 	switch hugType {
+	case models.HugTypeNewYear:
+		return "новогодние обнимашки"
 	case "bear":
 		return "медвежьи обнимашки"
 	case "group":

@@ -65,7 +65,7 @@ components:
 
     HugType:
       type: string
-      enum: [standard, bear, group, warm, soul]
+      enum: [standard, bear, group, warm, soul, new_year]
 
     RecapHug:
       type: object

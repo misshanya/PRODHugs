@@ -170,6 +170,31 @@ watch(ws.connected, (connected) => {
   if (connected && auth.isAuthenticated) void announcementStore.fetchActive()
 })
 
+// Reload the purchased limit when a temporary increase ends, even in an open tab.
+watch(
+  () => hugsStore.slotInfo.bonus_until,
+  (until, _, cleanup) => {
+    if (!until) return
+    const deadline = Date.parse(until)
+    if (!Number.isFinite(deadline)) return
+    let timer: ReturnType<typeof setTimeout>
+    let stopped = false
+    async function refresh() {
+      if (!auth.isAuthenticated || stopped) return
+      await hugsStore.fetchOutgoing().catch(() => {})
+      if (!stopped && hugsStore.slotInfo.bonus_until === until) {
+        timer = setTimeout(refresh, 30000)
+      }
+    }
+    timer = setTimeout(refresh, Math.max(1000, deadline - Date.now() + 500))
+    cleanup(() => {
+      stopped = true
+      clearTimeout(timer)
+    })
+  },
+  { immediate: true },
+)
+
 // Watch for auth changes (login/logout)
 watch(
   () => auth.isAuthenticated,

@@ -138,7 +138,11 @@ async function buySlot() {
       </div>
       <p v-else class="text-sm text-muted-foreground">Все места свободны. Выбери, кого обнять.</p>
       <div class="border-t pt-4 grid gap-2">
-        <template v-if="cost != null">
+        <p v-if="slots.bonus_until" class="text-sm text-muted-foreground">
+          🎄 До конца 1 января по Москве у тебя 15 мест. Потом вернётся обычный лимит,
+          а отправленные приглашения останутся до ответа, отмены или истечения срока.
+        </p>
+        <template v-else-if="cost != null">
           <div class="flex gap-2 items-center justify-between flex-wrap">
             <strong class="flex gap-2 items-center text-sm"
               >Лимит {{ slots.total_slots }} <ArrowRight :size="15" />

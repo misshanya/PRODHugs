@@ -172,7 +172,9 @@ func (s *service) GetOutgoingHugs(ctx context.Context, userID uuid.UUID) ([]*mod
 		return nil, nil, err
 	}
 
+	slots, bonusUntil := models.EffectiveSlots(slots, time.Now())
 	slotInfo := &models.SlotInfo{
+		BonusUntil: bonusUntil,
 		TotalSlots: slots,
 		UsedSlots:  int32(len(hugs)),
 	}
@@ -200,7 +202,7 @@ func (s *service) BuyHugSlot(ctx context.Context, userID uuid.UUID) (*models.Slo
 		if err != nil {
 			return err
 		}
-		if currentSlots >= models.MaxHugSlots {
+		if capacity, _ := models.EffectiveSlots(currentSlots, time.Now()); capacity >= models.MaxHugSlots {
 			return errorz.ErrMaxSlotsReached
 		}
 

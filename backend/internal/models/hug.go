@@ -18,6 +18,7 @@ const (
 // Hug type constants
 const (
 	HugTypeStandard  = "standard"
+	HugTypeNewYear   = "new_year"
 	HugTypeBear      = "bear"
 	HugTypeGroup     = "group"
 	HugTypeWarm      = "warm"
@@ -114,7 +115,18 @@ type HugDetail struct {
 	AcceptedAt          *time.Time
 }
 
+// Holiday capacity is virtual. Both boundaries are midnight in Moscow (UTC+3).
+func EffectiveSlots(purchased int32, now time.Time) (int32, *time.Time) {
+	start := time.Date(2026, 12, 30, 21, 0, 0, 0, time.UTC)
+	end := time.Date(2027, 1, 1, 21, 0, 0, 0, time.UTC)
+	if !now.Before(start) && now.Before(end) && purchased < 15 {
+		return 15, &end
+	}
+	return purchased, nil
+}
+
 type SlotInfo struct {
+	BonusUntil   *time.Time
 	TotalSlots   int32
 	UsedSlots    int32
 	NextSlotCost *int32 // nil if at max (5)
