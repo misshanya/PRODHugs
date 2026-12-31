@@ -319,14 +319,14 @@ function formatTime(seconds: number): string {
             <ChevronDown class="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent v-if="menuMounted" align="end" class="w-56">
+        <DropdownMenuContent v-if="menuMounted" align="end" class="w-64">
           <DropdownMenuItem
             v-for="type in otherTypes"
             :key="type"
             class="min-h-11"
             @select="suggest(type)"
           >
-            {{ hugTypeLabel(type) }}
+            {{ type === 'new_year' ? '🎄 Обнять по-новогоднему' : hugTypeLabel(type) }}
           </DropdownMenuItem>
           <DropdownMenuSeparator v-if="otherTypes.length" />
           <DropdownMenuItem class="min-h-11" @select="openCommentDialog">

@@ -56,7 +56,7 @@ func (s *service) suggestHug(ctx context.Context, giverID, receiverID uuid.UUID,
 	}
 
 	// Check intimacy-gated hug type
-	if hugType != models.HugTypeStandard {
+	if !models.IsHugTypeUnlocked(0, hugType) {
 		intimacy, err := s.intimacyRepo.GetPairIntimacy(ctx, giverID, receiverID)
 		if err != nil {
 			return nil, nil, err
@@ -111,7 +111,7 @@ func (s *service) suggestHug(ctx context.Context, giverID, receiverID uuid.UUID,
 		}
 
 		// Check slot capacity
-		slots := lockedGiver.HugSlots
+		slots, _ := models.EffectiveSlots(lockedGiver.HugSlots, time.Now())
 		if outgoingCount >= slots {
 			return errorz.ErrAlreadyHasPendingHug
 		}

@@ -52,10 +52,10 @@ func TestWithHugStates(t *testing.T) {
 	if s := users[0].HugState; s == nil || s.CanHug || s.RemainingSeconds < 595 || s.RemainingSeconds > 600 {
 		t.Fatalf("decline should dominate: %+v", s)
 	}
-	if s := users[1].HugState; s == nil || !s.CanHug || s.RemainingSeconds != 0 || s.BonusCoins != 0 || len(s.AvailableHugTypes) != 1 {
+	if s := users[1].HugState; s == nil || !s.CanHug || s.RemainingSeconds != 0 || s.BonusCoins != 0 || len(s.AvailableHugTypes) != 2 {
 		t.Fatalf("unrelated pair data: %+v", s)
 	}
-	if s := users[2].HugState; s == nil || s.CanHug || s.RemainingSeconds < 235 || s.RemainingSeconds > 240 || s.BonusCoins != 2 || len(s.AvailableHugTypes) != 6 {
+	if s := users[2].HugState; s == nil || s.CanHug || s.RemainingSeconds < 235 || s.RemainingSeconds > 240 || s.BonusCoins != 2 || len(s.AvailableHugTypes) != 7 {
 		t.Fatalf("intimacy reduction and unlocks: %+v", s)
 	}
 }

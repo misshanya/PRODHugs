@@ -14,7 +14,7 @@ import {
 } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 
-export type HugType = 'standard' | 'bear' | 'group' | 'warm' | 'soul' | 'agressive'
+export type HugType = 'standard' | 'bear' | 'group' | 'warm' | 'soul' | 'agressive' | 'new_year'
 
 export interface HugFeedItem {
   id: string
@@ -103,6 +103,7 @@ export interface HugDetail {
 }
 
 export interface SlotInfo {
+  bonus_until?: string
   total_slots: number
   used_slots: number
   next_slot_cost: number | null

@@ -153,10 +153,10 @@ function intimacy(id: string) {
     cooldown_reduction_pct: close ? 40 : newPair ? 0 : 20,
     bonus_coins: close ? 2 : newPair ? 0 : 1,
     available_hug_types: close
-      ? ['standard', 'warm', 'group', 'bear', 'agressive']
+      ? ['standard', 'new_year', 'warm', 'group', 'bear', 'agressive']
       : newPair
-        ? ['standard']
-        : ['standard', 'bear', 'agressive'],
+        ? ['standard', 'new_year']
+        : ['standard', 'new_year', 'bear', 'agressive'],
   }
 }
 

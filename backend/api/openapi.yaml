@@ -160,6 +160,7 @@ components:
         - warm
         - soul
         - agressive
+        - new_year
 
     IntimacyInfo:
       type: object
@@ -535,6 +536,7 @@ components:
         - total_slots
         - used_slots
       properties:
+        bonus_until: { type: string, format: date-time, description: Exclusive end of a temporary slot increase }
         total_slots: { type: integer }
         used_slots: { type: integer }
         next_slot_cost:
